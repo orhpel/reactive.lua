@@ -15,7 +15,7 @@
 ---A lazily-evaluated, cached computed ref.
 ---Doubles as a Subscriber (during its own getter run) and carries its
 ---own Dependency in `.dep` (for downstream tracking).
----@class Reactive.ComputedRef : Reactive.Subscriber
+---@class Reactive.Computed : Reactive.Subscriber
 ---@field _value any The cached computed result.
 ---@field dep Reactive.Dependency Dep on which downstream subscribers register.
 ---@field deps Reactive.Link? Head of this computed's dep list (deps it reads).
@@ -57,10 +57,10 @@ function ComputedRef:notify() end
 
 ---Public surface of `reactive.ref`.
 ---@class Reactive.RefModule
----@field RefImpl Reactive.Ref
----@field ComputedRefImpl Reactive.ComputedRef
----@field ObjectRefImpl Reactive.ObjectRef
----@field GetterRefImpl Reactive.GetterRef
+---@field Ref Reactive.Ref
+---@field Computed Reactive.Computed
+---@field ObjectRef Reactive.ObjectRef
+---@field GetterRef Reactive.GetterRef
 local M = {}
 
 -- Creates a ref wrapping `value`. If `value` is already a ref, returns
@@ -135,7 +135,9 @@ function M.triggerRef(r) end
 ---Setter function that receives the new value.
 ---@alias Reactive.SetterFn fun(newValue: any)
 
----@class Reactive.ComputedOptions: table
+--- Table that contains the getter-function (`get`) to create a computed from.
+--- The table may (but doesn't have to) contain a setter function (`set`).
+---@class Reactive.Computed.Options: table
 ---@field get Reactive.GetterFn
 ---@field set Reactive.SetterFn?
 
@@ -144,10 +146,10 @@ function M.triggerRef(r) end
 ---changed. Receives the previous cached value as `oldValue`. Writing
 ---to `.value` raises an error.
 ---@param getterOrOptions Reactive.GetterFn
----@return Reactive.ComputedRef
+---@return Reactive.Computed
 ---Creates a writable computed from a `{ get, set }` table. Reading
 ---`.value` calls `get`; writing calls `set` with the new value.
----@overload fun(options: Reactive.ComputedOptions): Reactive.ComputedRef
+---@overload fun(getterOrOptions: Reactive.Computed.Options): Reactive.Computed
 function M.computed(getterOrOptions) end
 
 
@@ -182,7 +184,7 @@ function M.toRef(source, key, defaultValue) end
 --- itself a ref, built via M.toRef(source, key) -- so an existing ref
 --- stored at a key is returned as-is (see toRef()'s own early-out),
 --- same as Vue.
----@param source Reactive.ReactiveProxy Reactive table to convert
+---@param source Reactive.ReactiveTable Reactive table to convert
 ---@return table
 function M.toRefs(source) end
 
@@ -197,7 +199,7 @@ function M.toRefs(source) end
 -- forward sugar, not a reactive() proxy).
 --
 -- If `objectWithRefs` is ALREADY a reactive() proxy, this is a no-op
--- that returns it unchanged: reactive.lua's own ReactiveProxy.__index
+-- that returns it unchanged: reactive.lua's own ReactiveTable.__index
 -- already auto-unwraps refs on read (see reactive.lua's __index), so
 -- wrapping a reactive() proxy in ANOTHER unwrap layer would be
 -- redundant -- matches Vue's own `isReactive(...) ? objectWithRefs :

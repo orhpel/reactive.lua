@@ -57,7 +57,8 @@ local EffectFlags = M.EffectFlags
 M.activeSub = nil
 
 M.shouldTrack = true
-local trackStack = {}
+
+local trackStack = {} ---@type boolean[]
 
 function M.pauseTracking()
   trackStack[#trackStack + 1] = M.shouldTrack
@@ -84,16 +85,19 @@ end
 -- ===========================================================================
 
 local batchDepth = 0
-local batchedSub = nil
-local batchedComputed = nil
+local batchedSub = nil ---@type Reactive.Link|Reactive.Subscriber?
+local batchedComputed = nil ---@type Reactive.Link|Reactive.Subscriber?
 
 function M.batch(sub, isComputed)
   sub.flags = sub.flags | EffectFlags.NOTIFIED
   if isComputed then
+    ---@cast batchedComputed Reactive.Link?
     sub.nextBatch = batchedComputed
     batchedComputed = sub
     return
   end
+
+  ---@cast batchedSub Reactive.Link
   sub.nextBatch = batchedSub
   batchedSub = sub
 end
@@ -129,7 +133,7 @@ function M.endBatch()
       e.nextBatch = nil
       e.flags = e.flags & ~EffectFlags.NOTIFIED
       if e.flags & EffectFlags.ACTIVE ~= 0 then
-        ok, err = pcall(e.trigger, e)
+        ok, err = pcall(e.trigger --[[@as function]], e)
         if not ok and not firstError then
           firstError = err
         end
@@ -150,7 +154,7 @@ end
 --- Marks all of a subscriber's current deps as "unconfirmed" (version
 --- -1) before a run, and points each dep's activeLink at the
 --- corresponding link so Dep:track() can find/reuse it during the run.
---- ported from effect.ts's `prepareDeps()`
+---@param sub Reactive.Subscriber Subscriber
 local function prepareDeps(sub)
   local link = sub.deps
   while link do
@@ -164,7 +168,7 @@ end
 --- After a run, removes any dep links that stayed unconfirmed (version
 --- still -1, meaning that dep wasn't read this run) from both linked
 --- lists, and restores each dep's previous activeLink.
----@param sub Reactive.Subscriber
+---@param sub Reactive.Subscriber Subscriber
 local function cleanupDeps(sub)
   local tail = sub.depsTail
   local link = tail
@@ -263,13 +267,13 @@ end
 -- ReactiveEffect
 -- ===========================================================================
 
---- ported from effect.ts's `ReactiveEffect` class
 local ReactiveEffect = {}
 ReactiveEffect.__index = ReactiveEffect
----@cast ReactiveEffect Reactive.ReactiveEffect
+ReactiveEffect = dep_module.__constructable(ReactiveEffect)
+---@cast ReactiveEffect Reactive.Effect
 M.ReactiveEffect = ReactiveEffect
 
----@type table<Reactive.ReactiveEffect, boolean>
+---@type table<Reactive.Effect, boolean>
 local pausedEffects = setmetatable({}, { __mode = "k" }) -- weak-keyed set of paused-while-triggered effects
 
 --- ported from effect.ts's `ReactiveEffect` constructor, which pushes
@@ -277,7 +281,7 @@ local pausedEffects = setmetatable({}, { __mode = "k" }) -- weak-keyed set of pa
 --- see getScopeModule() above for why this is a lazy require instead of
 --- a top-level one.
 function ReactiveEffect.new(fn)
-  ---@type Reactive.ReactiveEffect
+  ---@type Reactive.Effect
   local self = setmetatable({
     fn = fn,
     deps = nil,
@@ -318,7 +322,7 @@ function ReactiveEffect:notify()
   end
 end
 
----@param e Reactive.ReactiveEffect
+---@param e Reactive.Effect
 local function cleanupEffect(e)
   local cleanupFn = e.cleanupFn
   e.cleanupFn = nil
@@ -399,14 +403,26 @@ end
 -- public effect() / stop() API
 -- ===========================================================================
 
+local RunnerMeta = {
+  ---@param t Reactive.Runner
+  __call = function(t)
+    t.effect:run()
+  end,
+  ---@param t Reactive.Runner
+  ---@param key any
+  __index = function(t, key)
+    return t.effect[key]
+  end
+}
+
 function M.effect(fn, options)
-  ---@type Reactive.ReactiveEffect
-  local e = ReactiveEffect.new(fn)
-  if options then
-    if options.scheduler ~= nil then
+  ---@type Reactive.Effect
+  local e = ReactiveEffect(fn)
+  if type(options) == "table" then
+    if type(options.scheduler) == "function" then
       e.scheduler = options.scheduler
     end
-    if options.onStop ~= nil then
+    if type(options.onStop) == "function" then
       e.onStop = options.onStop
     end
   end
@@ -420,11 +436,8 @@ function M.effect(fn, options)
   -- Lua functions can't carry extra fields (unlike JS functions), so
   -- the runner is a callable table instead: `runner()` re-runs the
   -- effect, `runner.effect` exposes the underlying ReactiveEffect.
-  local runner = setmetatable({ effect = e }, {
-    __call = function()
-      return e:run()
-    end,
-  })
+  ---@type Reactive.Runner
+  local runner = setmetatable({ effect = e }, RunnerMeta)
   return runner
 end
 
@@ -435,7 +448,7 @@ end
 function M.onEffectCleanup(fn, failSilently)
   local sub = M.activeSub
   if sub and getmetatable(sub) == ReactiveEffect then
-    ---@cast sub Reactive.ReactiveEffect
+    ---@cast sub Reactive.Effect
     sub.cleanupFn = fn
   elseif not failSilently then
     error("onEffectCleanup() was called when there was no active effect to associate with.", 2)

@@ -31,16 +31,24 @@ local M = {}
 -- internal helpers
 -- ===========================================================================
 
----Metatable that delegates table calls to a constructor function.
+--- Metatable that delegates table calls to a constructor function.
+---@type metatable
 local __constructable = {
-  __call = function(self, ...)
+  __call = function(self, t, ...)
     if type(self.new) == "function" then
-      return self.new(...)
-    else
-      error("table has no constructor-function. function \"new()\" not found.")
+      local instance = self.new(t, ...)
+      if instance == nil then
+        error("The constructor-function \"new(...)\" must not return nil.", 2)
+      end
+      return instance
     end
+    return setmetatable(type(t) == "table" and t or {}, self)
   end
 }
+
+function M.__constructable(t)
+  return setmetatable(type(t) == "table" and t or {}, __constructable)
+end
 
 --- Registers a link as an active subscriber of its dep (appends to the
 --- dep's subscriber list). If the dep belongs to a computed that just

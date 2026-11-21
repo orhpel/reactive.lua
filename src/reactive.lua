@@ -39,7 +39,7 @@
   Lephro's explicit request (batched with a separate shallowRef() etc.
   step for ref.lua in the previous session). All four variants
   (reactive/shallowReactive/readonly/shallowReadonly) now share ONE
-  ReactiveProxy metatable rather than four separate ones (Vue's own
+  ReactiveTable metatable rather than four separate ones (Vue's own
   mutableHandlers/shallowReactiveHandlers/readonlyHandlers/
   shallowReadonlyHandlers) -- per-instance behavior is decided via two
   small weak-keyed sets (readonlySet/shallowSet) consulted by
@@ -75,7 +75,7 @@ local targetMap = setmetatable({}, { __mode = "k" })
 
 -- proxy table -> raw backing table (so toRaw() is O(1))
 -- Also weak-keyed for the same reason as targetMap.
----@type table<Reactive.ReactiveProxy, table>
+---@type table<Reactive.ReactiveTable, table>
 local rawMap = setmetatable({}, { __mode = "k" })
 
 -- raw table -> proxy table (so reactive(sameTable) returns the SAME
@@ -88,36 +88,29 @@ local rawMap = setmetatable({}, { __mode = "k" })
 -- single shared map keyed only by raw table would collide between
 -- variants. Which map a given raw table's proxy lives in is chosen by
 -- `(isReadonlyVariant, isShallowVariant)` -- see M.createReactiveObject().
----@type table<table, Reactive.ReactiveProxy>
-local proxyMap = setmetatable({}, { __mode = "k" })
----@type table<table, Reactive.ReactiveProxy>
-local shallowReactiveProxyMap = setmetatable({}, { __mode = "k" })
----@type table<table, Reactive.ReactiveProxy>
-local readonlyProxyMap = setmetatable({}, { __mode = "k" })
----@type table<table, Reactive.ReactiveProxy>
-local shallowReadonlyProxyMap = setmetatable({}, { __mode = "k" })
+local proxyMap = setmetatable({}, { __mode = "k" }) ---@type table<table, Reactive.ReactiveTable>
+local shallowReactiveTableMap = setmetatable({}, { __mode = "k" }) ---@type table<table, Reactive.ReactiveTable>
+local readonlyProxyMap = setmetatable({}, { __mode = "k" }) ---@type table<table, Reactive.ReactiveTable>
+local shallowReadonlyProxyMap = setmetatable({}, { __mode = "k" }) ---@type table<table, Reactive.ReactiveTable>
 
 -- set of raw tables marked via markRaw() -- never wrapped
----@type table<table, boolean>
-local skipSet = setmetatable({}, { __mode = "k" })
+local skipSet = setmetatable({}, { __mode = "k" }) ---@type table<table, boolean>
 
 -- proxy table -> true, for proxies that are readonly/shallow variants.
--- Consulted by the single shared ReactiveProxy metatable's __index/
+-- Consulted by the single shared ReactiveTable metatable's __index/
 -- __newindex to decide behavior per-INSTANCE rather than needing four
 -- separate metatables the way Vue has four separate handler objects --
 -- see M.createReactiveObject()'s doc comment for why one shared
 -- metatable with per-instance flags was chosen over mirroring Vue's
 -- four-handlers-object structure exactly.
----@type table<Reactive.ReactiveProxy, boolean>
-local readonlySet = setmetatable({}, { __mode = "k" })
----@type table<Reactive.ReactiveProxy, boolean>
-local shallowSet = setmetatable({}, { __mode = "k" })
+local readonlySet = setmetatable({}, { __mode = "k" }) ---@type table<Reactive.ReactiveTable, boolean>
+local shallowSet = setmetatable({}, { __mode = "k" }) ---@type table<Reactive.ReactiveTable, boolean>
 
 -- ===========================================================================
 -- free track() / trigger() -- ported from dep.ts
 -- ===========================================================================
 
-local function track(target, key)
+function M.track(target, key)
   if not (effect.shouldTrack and effect.activeSub) then
     return
   end
@@ -135,7 +128,7 @@ local function track(target, key)
   end
   dep:track()
 end
-M.track = track
+local track = M.track
 
 -- Trigger types, mirroring constants.ts's TriggerOpTypes (subset --
 -- CLEAR has no meaning without collection types).
@@ -151,7 +144,7 @@ M.TriggerOpTypes = {
 ---| '"delete"' # A key was removed (raw[key] = nil).
 ---| '"set"' # An existing key was assigned a new value.
 
-local function trigger(target, triggerType, key)
+function M.trigger(target, triggerType, key)
   local depsForTarget = targetMap[target]
   if not depsForTarget then
     dep_module.globalVersion = dep_module.globalVersion + 1
@@ -176,7 +169,7 @@ local function trigger(target, triggerType, key)
     error(err, 0)
   end
 end
-M.trigger = trigger
+local trigger = M.trigger
 
 M.ITERATE_KEY = setmetatable({}, { __tostring = function() return "<reactive iterate key>" end })
 
@@ -194,12 +187,12 @@ M.ITERATE_KEY = setmetatable({}, { __tostring = function() return "<reactive ite
 --- Proxy handler objects (which Vue reuses across every instance of a
 --- given variant) do. `isReadonly(proxyTbl)`/`isShallow(proxyTbl)`
 --- below are just thin wrappers around the same two sets.
-local ReactiveProxy = {}
+local ReactiveTable = {}
 
 --- Reads target[key] from the RAW backing table, tracking the access
 --- (UNLESS this proxy is readonly -- see below) and lazily wrapping the
 --- result (nested tables become reactive on first access, refs get
---- unwrapped) -- mirrors baseHandlers.ts's BaseReactiveHandler:get().
+--- unwrapped).
 ---
 --- Readonly proxies skip track() entirely: a readonly proxy can never
 --- be the SOURCE of a change (writes error, see __newindex below), so
@@ -217,7 +210,9 @@ local ReactiveProxy = {}
 --- objects"). Non-shallow variants recurse using the SAME variant
 --- (reactive() wraps children as reactive(), readonly() wraps children
 --- as readonly() too -- Vue's readonly is explicitly deep).
-ReactiveProxy.__index = function(proxyTbl, key)
+---@param proxyTbl Reactive.ReactiveTable Proxy instance
+---@param key any
+ReactiveTable.__index = function(proxyTbl, key)
   local raw = rawMap[proxyTbl]
   local value = raw[key]
   local readonly = readonlySet[proxyTbl]
@@ -264,7 +259,10 @@ end
 -- Otherwise, same ADD/SET trigger + ref-forwarding logic as before --
 -- unaffected by shallow, since writing THIS level's own key is the
 -- same operation regardless of whether nested values get wrapped.
-ReactiveProxy.__newindex = function(proxyTbl, key, newValue)
+---@param proxyTbl Reactive.ReactiveTable Proxy instance
+---@param key any
+---@param newValue any
+ReactiveTable.__newindex = function(proxyTbl, key, newValue)
   if readonlySet[proxyTbl] then
     error("Set operation on key \"" .. tostring(key) .. "\" failed: target is readonly.", 2)
   end
@@ -319,7 +317,8 @@ end
 -- equivalent in Vue (JS Proxy's `ownKeys`/`get` traps cover this
 -- automatically for `for...in`/`Object.keys()` -- Lua's __pairs is
 -- this project's closest matching hook)
-ReactiveProxy.__pairs = function(proxyTbl)
+---@param proxyTbl Reactive.ReactiveTable Proxy instance
+ReactiveTable.__pairs = function(proxyTbl)
   local raw = rawMap[proxyTbl]
   local readonly = readonlySet[proxyTbl]
   local shallow = shallowSet[proxyTbl]
@@ -362,7 +361,7 @@ end
 -- the sense that ANY key add/remove on the table re-triggers effects
 -- that read `#proxyTbl` -- same ITERATE_KEY dep __pairs uses, since
 -- Lua's length is itself just "some border in the key set."
-ReactiveProxy.__len = function(proxyTbl)
+ReactiveTable.__len = function(proxyTbl)
   local raw = rawMap[proxyTbl]
   if not readonlySet[proxyTbl] then
     track(raw, M.ITERATE_KEY)
@@ -372,7 +371,7 @@ end
 
 --- Shared factory behind all four public constructors below --
 --- ported from reactive.ts's `createReactiveObject()`, adapted to this
---- project's single-shared-metatable design (see ReactiveProxy's own
+--- project's single-shared-metatable design (see ReactiveTable's own
 --- doc comment above for why): `isReadonlyVariant`/`isShallowVariant`
 --- pick which of the four proxyMaps to dedup against and record the
 --- new proxy's flags into readonlySet/shallowSet, rather than picking
@@ -401,13 +400,13 @@ end
 --- project ever needs `readonly(reactive(x))` to behave exactly like
 --- Vue's, that's a deliberate, separate follow-up, not something to
 --- guess at now. Passing a table that's ALREADY the exact variant being
---- requested (e.g. `reactive(someReactiveProxy)`) still works correctly
+--- requested (e.g. `reactive(someReactiveTable)`) still works correctly
 --- either way, since that's what the early-out is actually for.
 ---@param target table
 ---@param isReadonlyVariant any
 ---@param isShallowVariant any
----@param variantProxyMap table<table, Reactive.ReactiveProxy>
----@return Reactive.ReactiveProxy
+---@param variantProxyMap table<table, Reactive.ReactiveTable>
+---@return Reactive.ReactiveTable
 ---@overload fun(target: any): any
 local function createReactiveObject(target, isReadonlyVariant, isShallowVariant, variantProxyMap)
   if type(target) ~= "table" then
@@ -427,8 +426,8 @@ local function createReactiveObject(target, isReadonlyVariant, isShallowVariant,
     return existingProxy
   end
 
-  ---@type Reactive.ReactiveProxy
-  local proxy = setmetatable({}, ReactiveProxy)
+  ---@type Reactive.ReactiveTable
+  local proxy = setmetatable({}, ReactiveTable)
   rawMap[proxy] = target
   variantProxyMap[target] = proxy
   if isReadonlyVariant then
@@ -445,7 +444,7 @@ function M.reactive(target)
 end
 
 function M.shallowReactive(target)
-  return createReactiveObject(target, false, true, shallowReactiveProxyMap)
+  return createReactiveObject(target, false, true, shallowReactiveTableMap)
 end
 
 function M.readonly(target)

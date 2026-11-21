@@ -10,9 +10,9 @@
 --   - the subscriber's list of all deps it read this run
 --   - the dep's list of all subscribers currently tracking it
 
----A node connecting one subscriber to one dep. Sits in two
----doubly-linked lists simultaneously: the subscriber's dep list, and
----the dep's subscriber list.
+--- A node connecting one subscriber to one dep. Sits in two
+--- doubly-linked lists simultaneously: the subscriber's dep list, and
+--- the dep's subscriber list.
 ---@class Reactive.Link
 ---@field dep Reactive.Dependency The dep this link connects to.
 ---@field sub Reactive.Subscriber The subscriber this link belongs to.
@@ -28,13 +28,13 @@
 ---@overload fun(dep: Reactive.Dependency, sub: Reactive.Subscriber): Reactive.Link
 local Link = {}
 
----Creates a new Link between the dependency `dep` and the subscriber `sub`.
+--- Creates a new Link between the dependency `dep` and the subscriber `sub`.
 ---@param sub Reactive.Subscriber
 ---@param dep Reactive.Dependency
 ---@return Reactive.Link
 function Link.new(sub, dep) end
 
----A subscriber (effect or computed) that reads tracked deps.
+--- A subscriber (effect or computed) that reads tracked deps.
 ---@class Reactive.Subscriber
 ---@field dep Reactive.Dependency? The dep this subscriber OWNS and exposes to downstream readers — the dep that other subscribers attach to when they read this subscriber's value. Present only on computed refs; nil on plain effects. NOT the same as `Reactive.Link.dep` (which is the dep a link is subscribed to).
 ---@field deps Reactive.Link? Head of this subscriber's list of dep links.
@@ -43,15 +43,15 @@ function Link.new(sub, dep) end
 ---@field nextBatch Reactive.Link? Next link in the batching queue.
 local Subscriber = {}
 
----Called by a dep when one of this subscriber's deps changes. Computeds
----return true to signal "also notify my own dep."
+--- Called by a dep when one of this subscriber's deps changes. Computeds
+--- return true to signal "also notify my own dep."
 ---@return boolean?
 function Subscriber:notify() end
 
----One tracked "thing": a ref's value, or a reactive table's property.
+--- One tracked "thing": a ref's value, or a reactive table's property.
 ---@class Reactive.Dependency : Reactive.Dep
 ---@field activeLink Reactive.Link? Link between this dep and the currently-running subscriber, if any.
----@field computed Reactive.ComputedRef? Owning ComputedRefImpl, if this is a computed's own dep.
+---@field computed Reactive.Computed? Owning ComputedRefImpl, if this is a computed's own dep.
 ---@field key any For property-deps: the key within that map.
 ---@field map table<any, Reactive.Dependency>? For property-deps: the enclosing key->Dep map, so an unused dep can remove itself from it.
 ---@field nextDep Reactive.Dependency? Next dep in the dependency's dep list.
@@ -59,17 +59,17 @@ function Subscriber:notify() end
 ---@field sc integer Subscriber count.
 ---@field subs Reactive.Link? Doubly-linked list tail of subscribers currently tracking this dep.
 ---@field version integer Bumped on each trigger; links compare against it to detect staleness.
----@overload fun(computed: Reactive.ComputedRef?): Reactive.Dependency
+---@overload fun(computed: Reactive.Computed?): Reactive.Dependency
 
----Dep module class table (holds `.new`).
+--- Dep module class table (holds `.new`).
 ---@class Reactive.Dep
 ---@field __index Reactive.Dep
----@overload fun(computed: Reactive.ComputedRef?): Reactive.Dependency
+---@overload fun(computed: Reactive.Computed?): Reactive.Dependency
 local Dep = {}
 
----Constructs a new Dep. Only refs/computed/reactive-properties build one
----directly (see ref.lua and reactive.lua).
----@param computed Reactive.ComputedRef? The ComputedRefImpl owning this dep, if any.
+--- Constructs a new Reactive.Dependency.<br>
+--- Only refs/computed/reactive-properties build one directly (see ref.lua and reactive.lua).
+---@param computed Reactive.Computed? The computed owning this dep, if any.
 ---@return Reactive.Dependency
 function Dep.new(computed) end
 
@@ -79,23 +79,32 @@ function Dep.new(computed) end
 ---@return Reactive.Link?
 function Dep:track() end
 
----Bumps this dep's version and notifies all subscribers.
+--- Bumps this dep's version and notifies all subscribers.
 function Dep:trigger() end
 
----Notifies all subscribers without bumping the version (used when the
----version bump already happened elsewhere).
+--- Notifies all subscribers without bumping the version (used when the
+--- version bump already happened elsewhere).
 function Dep:notify() end
 
----The public surface of `reactive.dep`.
+--- The public surface of `reactive.dep`.
 ---@class Reactive.DepModule
----@field globalVersion integer Global reactive-change counter. Incremented on every reactive change; gives computed a fast path to skip re-evaluation when nothing has changed since its last run.
+--- Global reactive-change counter. Incremented on every reactive change.<br>
+--- Gives computed a fast path to skip re-evaluation when nothing has changed since its last run.
+---@field globalVersion integer
 ---@field Dep Reactive.Dep
 ---@field Link Reactive.Link
 local M = {}
 
----Unlinks `link` from its dep's subscriber list. When `soft` is falsy,
----also decrements the dep's subscriber counter and drops an empty
----property-dep from its owning map.
+--- Helper function to create constructable tables (basically classes).<br>
+--- Sets the table's metatable to delegate calls to the table's `new`-function
+---@generic T: table
+---@param t T
+---@return T
+function M.__constructable(t) end
+
+--- Unlinks `link` from its dep's subscriber list. When `soft` is falsy,
+--- also decrements the dep's subscriber counter and drops an empty
+--- property-dep from its owning map.
 ---@param link Reactive.Link
 ---@param soft any
 function M.removeSub(link, soft) end

@@ -140,7 +140,7 @@ local M = {}
 -- effect (ReactiveEffect) -> array of cleanup functions registered
 -- during that effect's most recent run. Weak-keyed so a stopped/
 -- unreferenced watcher's cleanup list doesn't outlive it.
----@type table<Reactive.ReactiveEffect, Reactive.CleanupFn[]>
+---@type table<Reactive.Effect, Reactive.CleanupFn[]>
 local cleanupMap = setmetatable({}, { __mode = "k" })
 
 -- The watcher (ReactiveEffect) currently running its getter/callback,
@@ -148,7 +148,7 @@ local cleanupMap = setmetatable({}, { __mode = "k" })
 -- callback runs OUTSIDE of the getter's tracked run (see M.watch()'s
 -- `job` function), so onCleanup() needs its own notion of "which
 -- watcher is this cleanup for" that isn't just effect.activeSub.
----@type Reactive.ReactiveEffect?
+---@type Reactive.Effect?
 local activeWatcher = nil
 
 function M.onWatcherCleanup(cleanupFn, failSilently, owner)
@@ -166,7 +166,7 @@ function M.onWatcherCleanup(cleanupFn, failSilently, owner)
 end
 
 --- Runs the cleanup-callbacks of the given reactive-effect.
----@param watcherEffect Reactive.ReactiveEffect
+---@param watcherEffect Reactive.Effect
 local function runCleanups(watcherEffect)
   local cleanups = cleanupMap[watcherEffect]
   if cleanups then return end
@@ -184,7 +184,8 @@ local INITIAL_WATCHER_VALUE = setmetatable({}, {
   __tostring = function() return "<watch initial value sentinel>" end,
 })
 
-local function traverse(value, depth, seen)
+local traverse
+function M.traverse(value, depth, seen)
   if type(value) ~= "table" then
     return value
   end
@@ -226,9 +227,9 @@ local function traverse(value, depth, seen)
   end
   return value
 end
-M.traverse = traverse
+traverse = M.traverse
 
-local function normalizeDeep(deep)
+function M.normalizeDeep(deep)
   if deep == true then
     return nil
   elseif deep == false or deep == nil then
@@ -239,7 +240,7 @@ local function normalizeDeep(deep)
     error("watch(): `deep` must be true, false, nil, or a non-negative number -- got " .. tostring(deep), 3)
   end
 end
-M.normalizeDeep = normalizeDeep
+local normalizeDeep = M.normalizeDeep
 
 -- ===========================================================================
 -- watch()
@@ -372,7 +373,7 @@ function M.watch(source, cb, options)
     end
   end
 
-  watcherEffect = effect.ReactiveEffect.new(getter)
+  watcherEffect = effect.ReactiveEffect(getter)
   watcherEffect.scheduler = function() job(false) end
   watcherEffect.onStop = function() runCleanups(watcherEffect) end
 
@@ -382,8 +383,7 @@ function M.watch(source, cb, options)
     oldValue = watcherEffect:run()
   end
 
-  local handle
-  handle = setmetatable({}, {
+  return setmetatable({}, {
     __call = function()
       if not stopped then
         watcherEffect:stop()
@@ -401,7 +401,6 @@ function M.watch(source, cb, options)
       end,
     },
   })
-  return handle
 end
 
 -- ===========================================================================
@@ -426,14 +425,13 @@ function M.watchEffect(fn, options)
     end
   end
 
-  watcherEffect = effect.ReactiveEffect.new(runWithCleanup)
+  watcherEffect = effect.ReactiveEffect(runWithCleanup)
   watcherEffect.scheduler = function()
-    if watcherEffect:dirty() then
-      watcherEffect:run()
-      if options.once then
-        watcherEffect:stop()
-        stopped = true
-      end
+    if not watcherEffect:dirty() then return end
+    watcherEffect:run()
+    if options.once then
+      watcherEffect:stop()
+      stopped = true
     end
   end
   watcherEffect.onStop = function() runCleanups(watcherEffect) end
@@ -444,26 +442,22 @@ function M.watchEffect(fn, options)
     stopped = true
   end
 
-  local handle
-  handle = setmetatable({}, {
+  return setmetatable({}, {
     __call = function()
-      if not stopped then
-        watcherEffect:stop()
-        stopped = true
-      end
+      if stopped then return end
+      watcherEffect:stop()
+      stopped = true
     end,
     __index = {
       pause = function() watcherEffect:pause() end,
       resume = function() watcherEffect:resume() end,
       stop = function()
-        if not stopped then
-          watcherEffect:stop()
-          stopped = true
-        end
+        if stopped then return end
+        watcherEffect:stop()
+        stopped = true
       end,
     },
   })
-  return handle
 end
 
 return M

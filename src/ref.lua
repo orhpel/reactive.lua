@@ -3,9 +3,9 @@
   Version: 3 -- see VERSIONS.md (repo root) before editing this file.
 
   See NOTES.md (repo root) first if you haven't already. Design ported
-  from Vue 3's @vue/reactivity ref.ts (RefImpl, ref(), shallowRef(),
+  from Vue 3's @vue/reactivity ref.ts (Ref , ref(), shallowRef(),
   isRef(), isShallow(), unref(), toRef(), toRefs(), ObjectRefImpl,
-  GetterRefImpl, proxyRefs()) and computed.ts (ComputedRefImpl,
+  GetterRef, proxyRefs()) and computed.ts (ComputedRefImpl,
   computed()) -- full credit to the Vue.js team. Rewrite, not a copy:
   computed.ts is folded in here rather than getting its own file, per
   ARCHITECTURE.md's decision. No __DEV__ branches, no dev-only
@@ -14,7 +14,7 @@
 
   v2: closed the deep-reactivity gap noted in v1 -- ref() now calls
   reactive.lua's toReactive()/toRaw() on object values, matching Vue's
-  RefImpl constructor/setter. See "Deep reactivity" comment below for
+  Ref constructor/setter. See "Deep reactivity" comment below for
   the circular-require handling this needed (reactive.lua already
   requires this file at module top level).
 
@@ -30,6 +30,8 @@
 
 local dep_module = require("dep")
 local effect = require("effect")
+
+local __constructable = dep_module.__constructable
 
 local M = {}
 ---@cast M Reactive.RefModule
@@ -54,9 +56,8 @@ end
 -- ref()
 -- ===========================================================================
 
-local RefImpl = {}
-RefImpl.__index = RefImpl
-M.RefImpl = RefImpl
+local Ref = {}
+M.Ref = Ref
 
 function M.ref(value)
   return M.createRef(value, false)
@@ -80,34 +81,34 @@ function M.createRef(value, shallow)
     _value = storedValue,
     _shallow = shallow or false,
     dep = dep_module.Dep.new(),
-  }, RefImpl)
+  }, Ref)
 end
 
 -- `.value` is implemented via __index/__newindex metamethods (fired
 -- only when a key isn't found via plain rawget/rawset), so `ref.value`
 -- reads/writes transparently without per-instance closures -- every
--- RefImpl instance shares the same metatable/functions.
--- ported from ref.ts's RefImpl `get value()` / `set value()`
-RefImpl.__index = function(self, key)
+-- Ref  instance shares the same metatable/functions.
+-- ported from ref.ts's Ref `get value()` / `set value()`
+Ref.__index = function(self, key)
   if key == "value" then
     self.dep:track()
     return rawget(self, "_value")
   end
-  return RefImpl[key]
+  return Ref[key]
 end
 
 -- Compares the RAW form of both values before deciding whether the
 -- value actually changed (a reactive proxy and its own raw table
--- should count as equal here) -- mirrors Vue's RefImpl setter using
+-- should count as equal here) -- mirrors Vue's Ref setter using
 -- `toRaw(this._rawValue)` on both sides via `hasChanged`. The new
 -- value is stored deep-wrapped (toReactive()) UNLESS this ref is
 -- shallow (`self._shallow`), in which case it's stored exactly as
--- given -- matches Vue's RefImpl setter branching on `this[ReactiveFlags.IS_SHALLOW]`.
+-- given -- matches Vue's Ref setter branching on `this[ReactiveFlags.IS_SHALLOW]`.
 -- Note: toRaw() on a plain (never-wrapped) value is a harmless no-op
 -- (see reactive.lua's toRaw()), so the SAME comparison code below
 -- works correctly for both shallow and deep refs without a separate
 -- branch for the comparison itself -- only the STORAGE differs.
-RefImpl.__newindex = function(self, key, newValue)
+Ref.__newindex = function(self, key, newValue)
   if key ~= "value" then
     rawset(self, key, newValue)
     return
@@ -130,7 +131,7 @@ function M.isRef(r)
     return false
   end
   local mt = getmetatable(r)
-  return mt == RefImpl or mt == M.ComputedRefImpl or mt == M.ObjectRefImpl or mt == M.GetterRefImpl
+  return mt == Ref or mt == M.Computed or mt == M.ObjectRef or mt == M.GetterRef
 end
 
 function M.unref(r)
@@ -161,9 +162,9 @@ end
 -- computed()
 -- ===========================================================================
 
-local ComputedRefImpl = {}
-ComputedRefImpl.__index = function(self, key)
-  if key ~= "value" then return ComputedRefImpl[key] end
+local Computed = {}
+Computed.__index = function(self, key)
+  if key ~= "value" then return Computed[key] end
   local link = self.dep:track()
   effect.refreshComputed(self)
   if link then
@@ -171,7 +172,7 @@ ComputedRefImpl.__index = function(self, key)
   end
   return rawget(self, "_value")
 end
-ComputedRefImpl.__newindex = function(self, key, newValue)
+Computed.__newindex = function(self, key, newValue)
   if key == "value" then
     if self.setter then
       self.setter(newValue)
@@ -182,9 +183,9 @@ ComputedRefImpl.__newindex = function(self, key, newValue)
   end
   rawset(self, key, newValue)
 end
-M.ComputedRefImpl = ComputedRefImpl
+M.Computed = Computed
 
-function ComputedRefImpl:notify()
+function Computed:notify()
   self.flags = self.flags | effect.EffectFlags.DIRTY
   if self.flags & effect.EffectFlags.NOTIFIED == 0 and effect.activeSub ~= self then
     effect.batch(self, true)
@@ -201,7 +202,7 @@ function M.computed(getterOrOptions)
     setter = getterOrOptions.set
   end
 
-  ---@type Reactive.ComputedRef
+  ---@type Reactive.Computed
   local c = setmetatable({
     _value = nil,
     dep = nil, -- set below, needs `c` itself for Dep.new(computed)
@@ -212,14 +213,14 @@ function M.computed(getterOrOptions)
     fn = getter,
     setter = setter,
     nextBatch = nil,
-  }, ComputedRefImpl)
+  }, Computed)
   c.dep = dep_module.Dep.new(c)
 
   return c
 end
 
 -- ===========================================================================
--- toRef() / toRefs() / ObjectRefImpl / GetterRefImpl
+-- toRef() / toRefs() / ObjectRefImpl / GetterRef
 -- ===========================================================================
 
 -- A ref that doesn't own a value at all -- it's a thin window onto
@@ -232,47 +233,50 @@ end
 -- see the "toRef() on a non-reactive table" note in docs/ref.lua.md
 -- for what happens when it isn't).
 -- ported from ref.ts's `ObjectRefImpl` class
-local ObjectRefImpl = {}
-ObjectRefImpl.__index = function(self, key)
-  if key ~= "value" then return ObjectRefImpl[key] end
+local ObjectRef = __constructable({})
+ObjectRef.new = function(source)
+  return setmetatable({ _source = source }, ObjectRef)
+end
+ObjectRef.__index = function(self, key)
+  if key ~= "value" then return ObjectRef[key] end
   local value = rawget(self, "_source")[rawget(self, "_key")]
   if value == nil then
     return rawget(self, "_defaultValue")
   end
   return value
 end
-ObjectRefImpl.__newindex = function(self, key, newValue)
+ObjectRef.__newindex = function(self, key, newValue)
   if key ~= "value" then rawset(self, key, newValue) return end
   rawget(self, "_source")[rawget(self, "_key")] = newValue
 end
-M.ObjectRefImpl = ObjectRefImpl
+M.ObjectRef = ObjectRef
 
 
-local GetterRefImpl = {}
-GetterRefImpl.__index = function(self, key)
+local GetterRef = {}
+GetterRef.__index = function(self, key)
   if key == "value" then
     return rawget(self, "_getter")()
   end
-  return GetterRefImpl[key]
+  return GetterRef[key]
 end
-GetterRefImpl.__newindex = function(self, key, newValue)
+GetterRef.__newindex = function(self, key, newValue)
   if key == "value" then
     error("Write operation failed: computed value is readonly", 2)
   end
   rawset(self, key, newValue)
 end
-M.GetterRefImpl = GetterRefImpl
+M.GetterRef = GetterRef
 
 function M.toRef(source, key, defaultValue)
   if M.isRef(source) then
     return source
   elseif type(source) == "function" then
-    return setmetatable({ _getter = source }, GetterRefImpl)
+    return setmetatable({ _getter = source }, GetterRef)
   elseif key ~= nil then
     -- Read the RAW value at `key`, not through `source`'s own
     -- __index (which, if `source` is a reactive() proxy, would
     -- auto-unwrap an existing ref stored there into its .value --
-    -- see reactive.lua's ReactiveProxy.__index. That auto-unwrap is
+    -- see reactive.lua's ReactiveTable.__index. That auto-unwrap is
     -- exactly right for ordinary reads, but here we specifically need
     -- to know whether the STORED value is itself a ref, so we have to
     -- look underneath it). toRaw() on a plain (non-reactive) `source`
@@ -286,7 +290,7 @@ function M.toRef(source, key, defaultValue)
       _source = source,
       _key = key,
       _defaultValue = defaultValue,
-    }, ObjectRefImpl)
+    }, ObjectRef)
   else
     return M.ref(source)
   end

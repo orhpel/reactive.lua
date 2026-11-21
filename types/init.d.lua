@@ -12,7 +12,7 @@
 ---Creates a shallow ref (no deep wrapping of table values).
 ---@field shallowRef fun(value: any): Reactive.Ref
 ---Creates a lazily-evaluated, cached computed ref.
----@field computed fun(getterOrOptions: function|{get: function, set?: function}): Reactive.ComputedRef
+---@field computed fun(getterOrOptions: function|{get: function, set?: function}): Reactive.Computed
 ---True if the argument is a ref (ref/shallowRef/computed/toRef).
 ---@field isRef fun(r: any): boolean
 ---Returns r.value if r is a ref, otherwise r.
@@ -67,7 +67,7 @@
 ---Runs fn immediately, tracking its reads and re-running on change.
 ---@field watchEffect fun(fn: fun(onCleanup: Reactive.CleanupFn), options: Reactive.WatchEffectOptions?): Reactive.WatchHandle
 ---Registers a cleanup against the currently-running watcher.
----@field onWatcherCleanup fun(fn: function, failSilently: boolean?, owner: Reactive.ReactiveEffect?)
+---@field onWatcherCleanup fun(fn: function, failSilently: boolean?, owner: Reactive.Effect?)
 -- scope.lua
 ---Creates a new EffectScope, starting active.
 ---@field effectScope fun(): Reactive.EffectScope

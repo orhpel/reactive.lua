@@ -54,7 +54,7 @@ local M = {}
 ---@return Reactive.WatchHandle
 ---Watches a reactive() table. When `deep` is omitted this is implicitly
 ---fully deep (unlimited depth); an explicit `deep` value narrows that.
----@overload fun(source: Reactive.ReactiveProxy, cb: Reactive.WatchHandler, options?: Reactive.WatchOptions): Reactive.WatchHandle
+---@overload fun(source: Reactive.ReactiveTable, cb: Reactive.WatchHandler, options?: Reactive.WatchOptions): Reactive.WatchHandle
 ---Watches a zero-arg getter. Whatever the getter reads is what gets
 ---tracked; a `deep` option additionally traverses the returned value.
 ---@overload fun(source: function, cb: Reactive.WatchHandler, options?: Reactive.WatchOptions): Reactive.WatchHandle
@@ -81,7 +81,7 @@ function M.watchEffect(fn, options) end
 -- ported from watch.ts's `onWatcherCleanup()`
 ---@param cleanupFn Reactive.CleanupFn
 ---@param failSilently boolean?
----@param owner Reactive.ReactiveEffect? Optional explicit owner (defaults to the currently-running watcher).
+---@param owner Reactive.Effect? Optional explicit owner (defaults to the currently-running watcher).
 function M.onWatcherCleanup(cleanupFn, failSilently, owner) end
 
 --- Recursively reads `value` (and everything reachable from it) so that

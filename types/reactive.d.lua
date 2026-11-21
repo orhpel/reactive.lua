@@ -6,8 +6,8 @@
 
 ---One shared metatable backs all four variants; per-instance
 ---readonly/shallow flags live in weak-keyed side tables in the module.
----@class Reactive.ReactiveProxy
-local ReactiveProxy = {}
+---@class Reactive.ReactiveTable
+local ReactiveTable = {}
 
 ---Reactive trigger kinds reported to `trigger()`.
 ---@class Reactive.TriggerOpTypes
@@ -21,37 +21,45 @@ local ReactiveProxy = {}
 ---@field ITERATE_KEY table Sentinel key used for whole-table iteration deps (read by __pairs / __len).
 local M = {}
 
+---@generic T: table
 ---Wraps a plain table in a reactive, deep, read/write proxy. Repeated
 ---calls on the same raw table return the same proxy.
----@overload fun(target: table): Reactive.ReactiveProxy
+---@param target table Table to wrap
+---@return Reactive.ReactiveTable reactive #Reactive table
 ---Non-tables, already-reactive targets, and markRaw()-marked tables
 ---are returned unchanged.
----@overload fun(target: any): any
+---@overload fun(target: T): T
 function M.reactive(target) end
 
+---@generic T: table
 ---Like reactive(), but only the top-level table's own keys are tracked
 ---and lazily wrapped. Table values stored at a key are returned as-is.
----@overload fun(target: table): Reactive.ReactiveProxy
+---@param target table Table to wrap
+---@return Reactive.ReactiveTable shallowReactive #Shallow-reactive table
 ---Non-tables (and already-proxied/already-marked targets) are returned
 ---unchanged.
----@overload fun(target: any): any
+---@overload fun(target: T): T
 function M.shallowReactive(target) end
 
+---@generic T: table
 ---Wraps a plain table in a deep, read-only proxy. Any write (including
 ---into nested tables, themselves wrapped as readonly) raises an error.
 ---Reading through a readonly proxy does not track a dependency.
----@overload fun(target: table): Reactive.ReactiveProxy
+---@param target table Table to wrap
+---@return Reactive.ReactiveTable readonly #read-only table
 ---Non-tables (and already-proxied/already-marked targets) are returned
 ---unchanged.
----@overload fun(target: any): any
+---@overload fun(target: T): T
 function M.readonly(target) end
 
+---@generic T : table
 ---Combines readonly() and shallowReactive(): top-level writes error,
 ---but table values stored at keys are left as-is (fully mutable).
----@overload fun(target: table): Reactive.ReactiveProxy
+---@param target table Table to wrap
+---@return Reactive.ReactiveTable shallowReadonly #top-level read-only table
 ---Non-tables (and already-proxied/already-marked targets) are returned
 ---unchanged.
----@overload fun(target: any): any
+---@overload fun(target: T): T
 function M.shallowReadonly(target) end
 
 ---True for a proxy produced by any of the four variant constructors.
@@ -85,7 +93,7 @@ function M.isProxy(value) end
 
 -- Returns the raw backing table of a reactive-family proxy (any
 -- variant), or `value` unchanged if it isn't one.
----@param value Reactive.ReactiveProxy
+---@param value Reactive.ReactiveTable
 ---@return table
 ---`value` unchanged if not a reactive-family proxy.
 ---@overload fun(value: any): any
@@ -98,11 +106,10 @@ function M.toRaw(value) end
 ---@overload fun(value: any): any
 function M.markRaw(value) end
 
--- Returns a reactive proxy of `value` if it's a table, else `value`
--- unchanged. Used internally where Vue calls toReactive() (e.g.
--- ref.lua's RefImpl constructor/setter, for a non-shallow ref).
+-- Returns a reactive version of `value` if it's a table, else `value`
+-- unchanged.
 ---@param value table
----@return Reactive.ReactiveProxy
+---@return Reactive.ReactiveTable
 ---@overload fun(value: any): any
 function M.toReactive(value) end
 
