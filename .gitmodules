@@ -1,0 +1,3 @@
+[submodule "tests/vendor/chai"]
+	path = tests/vendor/chai
+	url = https://github.com/orhpel/chai.lua.git
