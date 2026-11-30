@@ -158,6 +158,75 @@ folder — they're auto-detected).
 - **Lua 5.4** (uses native `&`, `|`, `<<` bitwise operators)
 - No external dependencies
 
+## Development
+
+### Running the tests
+
+The test suite lives in `tests/` and is driven by `tests/run_all.lua`. It
+needs [chai.lua](https://github.com/orhpel/chai.lua), pinned as a **git
+submodule** at `tests/vendor/chai`.
+
+Chai keeps its sources under `src/`. The test scripts sparsely check out
+only that directory and then **flatten** `chai/src/*.lua` up into
+`tests/vendor/chai/`. The result is the conventional Lua package layout:
+
+```
+tests/vendor/chai/
+  init.lua
+  runner.lua
+  assertion.lua
+  suite.lua
+  ...
+```
+
+Because of this, a **single** `LUA_PATH` entry — `tests/vendor` — is
+enough for every vendored package. You add `tests/vendor` once, and both
+`require("chai")` and `require("chai.runner")` resolve correctly.
+
+Run the suite:
+
+```sh
+make test
+```
+
+`make test` performs four steps:
+
+1. `git submodule update --init --recursive` (idempotent),
+2. `sparse-checkout set src` inside the submodule,
+3. copies `tests/vendor/chai/src/*.lua` up into `tests/vendor/chai/`,
+4. runs `lua5.4 tests/run_all.lua` with
+   `LUA_PATH="tests/vendor/?.lua;tests/vendor/?/init.lua;;"`.
+
+Without `make`:
+
+```sh
+./tests/run-tests.sh
+```
+
+Or manually:
+
+```sh
+git submodule update --init --recursive
+git -C tests/vendor/chai sparse-checkout init --cone
+git -C tests/vendor/chai sparse-checkout set src
+git -C tests/vendor/chai checkout
+cp -f tests/vendor/chai/src/*.lua tests/vendor/chai/
+LUA_PATH="tests/vendor/?.lua;tests/vendor/?/init.lua;;" \
+  lua5.4 tests/run_all.lua
+```
+
+
+### Updating the pinned chai version
+
+```sh
+git -C tests/vendor/chai fetch origin
+git -C tests/vendor/chai checkout <commit-or-tag>
+git -C tests/vendor/chai sparse-checkout set src
+git add tests/vendor/chai
+git commit -m "Bump chai.lua to <version>"
+```
+
+
 ## Contributing
 
 Open an issue, open a PR, send a carrier pigeon. The docs in
