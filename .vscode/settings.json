@@ -1,4 +1,19 @@
 {
   "stylua.targetReleaseVersion": "latest",
-  "Lua.workspace.library": [ "${workspace}/types/" ]
+  "Lua.workspace.library": [
+    "${workspace}/types/"
+  ],
+  "Lua.diagnostics.globals": [
+    "describe",
+    "expect",
+    "it"
+  ],
+  "Lua.runtime.path": [
+    "?.lua",
+    "?/init.lua",
+    "vendor/chai/?.lua",
+    "vendor/chai/?/init.lua",
+    "../?.lua",
+    "../?/init.lua"
+  ]
 }
