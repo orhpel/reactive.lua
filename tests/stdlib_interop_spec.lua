@@ -52,6 +52,8 @@ return function()
   local reactive_module = require("reactive.reactive")
   local effect = require("reactive.effect")
 
+  local reactive = reactive_module.reactive
+
   -- Small helper: wraps `t` in an effect that reads it via ipairs()
   -- (the natural way to observe an array's current contents) and
   -- returns two accessors -- how many times the effect has run, and
@@ -71,14 +73,14 @@ return function()
 
   describe("table.* interop: table.insert()", function()
     it("appends correctly to a reactive() array (return-value-less, in-place mutation)", function()
-      local t = reactive_module.reactive({ 1, 2, 3 })
+      local t = reactive({ 1, 2, 3 })
       table.insert(t, 4)
       expect(t[4]).to.equal(4)
       expect(#t).to.equal(4)
     end)
 
     it("inserts at a given position correctly, shifting later elements", function()
-      local t = reactive_module.reactive({ 1, 2, 3 })
+      local t = reactive({ 1, 2, 3 })
       table.insert(t, 2, 99)
       expect(t[1]).to.equal(1)
       expect(t[2]).to.equal(99)
@@ -87,7 +89,7 @@ return function()
     end)
 
     it("triggers an ipairs()-reading effect on append", function()
-      local t = reactive_module.reactive({ 1, 2, 3 })
+      local t = reactive({ 1, 2, 3 })
       local getRuns, getSnapshot = watchArrayViaIpairs(t)
       expect(getRuns()).to.equal(1)
       table.insert(t, 4)
@@ -99,14 +101,14 @@ return function()
 
   describe("table.* interop: table.remove()", function()
     it("removes the last element correctly by default", function()
-      local t = reactive_module.reactive({ 1, 2, 3 })
+      local t = reactive({ 1, 2, 3 })
       local removed = table.remove(t)
       expect(removed).to.equal(3)
       expect(#t).to.equal(2)
     end)
 
     it("removes an element at a given position, shifting later elements", function()
-      local t = reactive_module.reactive({ 1, 2, 3 })
+      local t = reactive({ 1, 2, 3 })
       local removed = table.remove(t, 1)
       expect(removed).to.equal(1)
       expect(t[1]).to.equal(2)
@@ -114,7 +116,7 @@ return function()
     end)
 
     it("triggers an ipairs()-reading effect on removal", function()
-      local t = reactive_module.reactive({ 1, 2, 3 })
+      local t = reactive({ 1, 2, 3 })
       local getRuns, getSnapshot = watchArrayViaIpairs(t)
       expect(getRuns()).to.equal(1)
       table.remove(t)
@@ -126,7 +128,7 @@ return function()
 
   describe("table.* interop: table.sort()", function()
     it("sorts a reactive() array in place using the default comparator", function()
-      local t = reactive_module.reactive({ 3, 1, 4, 1, 5, 9, 2, 6 })
+      local t = reactive({ 3, 1, 4, 1, 5, 9, 2, 6 })
       table.sort(t)
       local parts = {}
       for i, v in ipairs(t) do parts[i] = v end
@@ -134,7 +136,7 @@ return function()
     end)
 
     it("sorts using a custom comparator", function()
-      local t = reactive_module.reactive({ 3, 1, 2 })
+      local t = reactive({ 3, 1, 2 })
       table.sort(t, function(a, b) return a > b end)
       expect(t[1]).to.equal(3)
       expect(t[2]).to.equal(2)
@@ -142,7 +144,7 @@ return function()
     end)
 
     it("triggers an ipairs()-reading effect (at least once) after sort()", function()
-      local t = reactive_module.reactive({ 3, 1, 2 })
+      local t = reactive({ 3, 1, 2 })
       local getRuns, getSnapshot = watchArrayViaIpairs(t)
       expect(getRuns()).to.equal(1)
       table.sort(t)
@@ -167,7 +169,7 @@ return function()
       -- operation.
       local raw = {}
       for i = 1, 50 do raw[i] = 51 - i end -- reverse order: near-worst-case swap count
-      local t = reactive_module.reactive(raw)
+      local t = reactive(raw)
       local getRuns = watchArrayViaIpairs(t)
       expect(getRuns()).to.equal(1)
 
@@ -193,7 +195,7 @@ return function()
       -- the trigger-count of.
       local raw = {}
       for i = 1, 50 do raw[i] = 51 - i end
-      local t = reactive_module.reactive(raw)
+      local t = reactive(raw)
       local getRuns = watchArrayViaIpairs(t)
       expect(getRuns()).to.equal(1)
 
@@ -210,20 +212,20 @@ return function()
 
   describe("table.* interop: table.concat() and table.unpack() (read-only)", function()
     it("table.concat() reads a reactive() array's current values correctly", function()
-      local t = reactive_module.reactive({ 1, 2, 3 })
+      local t = reactive({ 1, 2, 3 })
       expect(table.concat(t, ",")).to.equal("1,2,3")
     end)
 
     it("table.concat() does NOT trigger a re-run on the array itself (it's a read, not a write)", function()
-      local t = reactive_module.reactive({ 1, 2, 3 })
+      local t = reactive({ 1, 2, 3 })
       local getRuns = watchArrayViaIpairs(t)
       expect(getRuns()).to.equal(1)
-      table.concat(t, ",")
+      local _ = table.concat(t, ",")
       expect(getRuns()).to.equal(1)
     end)
 
     it("table.unpack() reads a reactive() array's current values correctly", function()
-      local t = reactive_module.reactive({ 10, 20, 30 })
+      local t = reactive({ 10, 20, 30 })
       local a, b, c = table.unpack(t)
       expect(a).to.equal(10)
       expect(b).to.equal(20)
@@ -233,8 +235,8 @@ return function()
 
   describe("table.* interop: table.move()", function()
     it("moves a range from one reactive() array into another reactively", function()
-      local src = reactive_module.reactive({ 1, 2, 3, 4 })
-      local dst = reactive_module.reactive({})
+      local src = reactive({ 1, 2, 3, 4 })
+      local dst = reactive({})
       table.move(src, 1, 3, 1, dst)
       expect(dst[1]).to.equal(1)
       expect(dst[2]).to.equal(2)
@@ -242,8 +244,8 @@ return function()
     end)
 
     it("triggers an ipairs()-reading effect on the DESTINATION array", function()
-      local src = reactive_module.reactive({ 1, 2, 3 })
-      local dst = reactive_module.reactive({})
+      local src = reactive({ 1, 2, 3 })
+      local dst = reactive({})
       local getRuns = watchArrayViaIpairs(dst)
       expect(getRuns()).to.equal(1)
       table.move(src, 1, 3, 1, dst)
@@ -262,7 +264,7 @@ return function()
     -- regression-detectable, and to serve as a clear demonstration for
     -- anyone reading the tests wondering "does this actually matter?"
     it("rawset() on the proxy writes an OWN key onto the (normally empty) proxy table", function()
-      local t = reactive_module.reactive({ x = 1 })
+      local t = reactive({ x = 1 })
       rawset(t, "x", 999)
       -- __index now finds the proxy's own "x" key BEFORE ever falling
       -- through to the raw backing table -- this is why the value
@@ -271,7 +273,7 @@ return function()
     end)
 
     it("...which causes the proxy and its raw backing table to permanently diverge", function()
-      local t = reactive_module.reactive({ x = 1 })
+      local t = reactive({ x = 1 })
       local raw = reactive_module.toRaw(t)
       rawset(t, "x", 999)
       expect(t.x).to.equal(999)
@@ -280,7 +282,7 @@ return function()
     end)
 
     it("...and does NOT trigger any tracked effect (no __newindex call happened)", function()
-      local t = reactive_module.reactive({ x = 1 })
+      local t = reactive({ x = 1 })
       local runs = 0
       effect.effect(function()
         local _ = t.x
