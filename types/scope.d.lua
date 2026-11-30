@@ -12,7 +12,7 @@
 ---@class Reactive.EffectScope
 ---@field __index Reactive.EffectScope
 ---@field active boolean True until :stop() is called. Public boolean field.
----@field effects Reactive.ReactiveEffect[] Internal list of subscribers collected while this scope was active.
+---@field effects Reactive.Effect[] Internal list of subscribers collected while this scope was active.
 ---@field cleanups function[]? Internal list of onScopeDispose() callbacks (LIFO on stop). Created lazily.
 local EffectScope = {}
 
@@ -25,7 +25,7 @@ function EffectScope.new() end
 --- built on ReactiveEffect too) into this scope's effect list. Called
 --- by ReactiveEffect.new() itself, not meant to be called directly by
 --- user code.
----@param sub Reactive.ReactiveEffect
+---@param sub Reactive.Effect
 function EffectScope:_recordEffect(sub) end
 
 --- Runs fn with this scope active, so any effect()/computed()/watch()/
